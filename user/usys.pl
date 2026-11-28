@@ -49,3 +49,5 @@ entry("mutex");
 entry("mutex_lock");
 entry("mutex_unlock");
 entry("memory_pages");
+entry("page_flags_down");
+entry("page_check_flags");

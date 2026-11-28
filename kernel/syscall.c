@@ -108,6 +108,8 @@ extern uint64 sys_mutex_lock(void);
 extern uint64 sys_mutex_unlock(void);
 extern uint64 sys_mutex_close(void);
 extern uint64 sys_memory_pages(void);
+extern uint64 sys_page_flags_down(void);
+extern uint64 sys_page_check_flags(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -139,6 +141,8 @@ static uint64 (*syscalls[])(void) = {
   [SYS_mutex_lock] = sys_mutex_lock,
   [SYS_mutex_unlock] = sys_mutex_unlock,
   [SYS_memory_pages] = sys_memory_pages,
+  [SYS_page_flags_down] = sys_page_flags_down,
+  [SYS_page_check_flags] = sys_page_check_flags,
   // clang-format on
 };
 

@@ -132,3 +132,36 @@ sys_memory_pages(void)
 
   return 0;
 }
+
+uint64
+sys_page_flags_down(void)
+{
+  uint64 buf;
+  int len;
+  int bitmask;
+  argaddr(0, &buf);
+  argint(1, &len);
+  argint(2, &bitmask);
+
+  // Invalid bitmask
+  if (bitmask != PTE_FLAGS(bitmask))
+    return -1;
+
+  struct proc *cur_proc = myproc();
+  for (uint64 offset = 0; len > offset; offset += PGSIZE) {
+    uint64 page_start_addr = PGROUNDDOWN(buf + offset);
+    pte_t *pte = walk(cur_proc->pagetable, page_start_addr, 0);
+    // Memory may not be mapped
+    if (pte == 0) {
+      return -1;
+    }
+    *pte &= ~bitmask;
+  }
+  return 0;
+}
+
+uint64
+sys_page_check_flags(void)
+{
+  return 0;
+}

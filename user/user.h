@@ -33,6 +33,8 @@ int mutex(void);
 int mutex_lock(int);
 int mutex_unlock(int);
 int memory_pages(void);
+int page_flags_down(char *buf, int len, int bitmask);
+int page_check_flags(char *buf, int len, int bitmask);
 
 // ulib.c
 int stat(const char *, struct stat *);
