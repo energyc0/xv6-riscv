@@ -157,6 +157,7 @@ sys_page_flags_down(void)
     }
     *pte &= ~bitmask;
   }
+  sfence_vma();
   return 0;
 }
 

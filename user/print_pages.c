@@ -1,39 +1,95 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
+#include "kernel/riscv.h"
 #include "user/user.h"
 
-void
-test_kalloc()
+#define PAGE_SIZE        4096
+#define HEAP_PAGES       4
+#define HEAP_SIZE        (HEAP_PAGES * PAGE_SIZE)
+#define STACK_ARRAY_SIZE 8
+
+volatile int global_scalar = 17;
+
+const char *global_str = "123";
+
+static int
+read_test_values(volatile int *heap_array, volatile int *stack_array,
+                 volatile int *stack_scalar)
 {
-  memory_pages();
-  printf("\n");
-  int pages_count = 3;
-  int size = pages_count * 4096;
-  char *p = sbrk(size);
-  if (p == (char *)-1) {
-    printf("Allocate error\n");
-    exit(1);
-  }
+  int total = global_scalar + *stack_scalar;
 
-  for (int i = 0; i < pages_count; i++) {
-    p[i * 4096] = 'm';
-  }
+  for (int i = 0; i < STACK_ARRAY_SIZE; i++)
+    total += stack_array[i];
+  for (int i = 0; i < HEAP_PAGES; i++)
+    total += heap_array[i * (PAGE_SIZE / sizeof(*heap_array))];
 
-  printf("PAGE TABLES\n");
-  memory_pages();
-  printf("\n");
-
-  if (sbrk(-size) == (char *)-1) {
-    printf("Sweep error\n");
-    exit(1);
-  }
-  memory_pages();
-  printf("\n");
+  return total;
 }
 
 int
 main(int argc, char *argv[])
 {
-  test_kalloc();
+  volatile int stack_scalar = 23;
+  volatile int stack_array[STACK_ARRAY_SIZE];
+
+  for (int i = 0; i < STACK_ARRAY_SIZE; i++)
+    stack_array[i] = i + 1;
+
+  printf("\n--- page table at program start ---\n");
+  memory_pages();
+
+  volatile int *heap_array = (volatile int *)sbrk(HEAP_SIZE);
+  if ((char *)heap_array == SBRK_ERROR) {
+    printf("heap allocation failed\n");
+    exit(1);
+  }
+
+  printf(
+    "\n--- Addressed ---\nGlobal scalar: %p\nGlobal string: %p\nStack scalar: %p\nStack array: %p\nHeap array: %p\n--- ---\n",
+    &global_scalar, global_str, &stack_scalar, stack_array, heap_array);
+
+  printf("\n--- page table after allocating %d heap pages ---\n", HEAP_PAGES);
+
+  printf("\n--- modifying %d heap pages ---\n", HEAP_PAGES);
+  for (int i = 0; i < HEAP_PAGES; i++)
+    heap_array[i * (PAGE_SIZE / sizeof(*heap_array))] = i + 10;
+
+  memory_pages();
+
+  printf("\n--- page table after clearing A/D on test-data pages ---\n");
+  if (page_flags_down((char *)&global_scalar, sizeof(global_scalar),
+                      PTE_A | PTE_D) < 0 ||
+      page_flags_down((char *)&stack_array[0], sizeof(stack_array),
+                      PTE_A | PTE_D) < 0 ||
+      page_flags_down((char *)heap_array, HEAP_SIZE, PTE_A | PTE_D) < 0 ||
+      page_flags_down((char *)&stack_scalar, sizeof(stack_scalar),
+                      PTE_A | PTE_D) < 0 ||
+      page_flags_down((char *)global_str, strlen(global_str), PTE_A | PTE_D) <
+        0) {
+    printf("failed to clear A/D flags\n");
+    exit(1);
+  }
+  memory_pages();
+
+  printf("\n--- page table after reading test data ---\n");
+  int checksum = read_test_values(heap_array, stack_array, &stack_scalar);
+  memory_pages();
+  printf("read checksum: %d\n", checksum);
+
+  printf("\n--- page table after modifying test data ---\n");
+  global_scalar++;
+  stack_scalar++;
+  stack_array[0]++;
+  for (int i = 0; i < HEAP_PAGES; i++)
+    heap_array[i * (PAGE_SIZE / sizeof(*heap_array))]++;
+  memory_pages();
+
+  printf("\n--- page table after freeing the heap allocation ---\n");
+  if (sbrk(-HEAP_SIZE) == SBRK_ERROR) {
+    printf("heap release failed\n");
+    exit(1);
+  }
+  memory_pages();
+
   return 0;
 }
