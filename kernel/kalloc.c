@@ -75,7 +75,6 @@ kalloc(void)
   if (r)
     kmem.freelist = r->next;
   release(&kmem.lock);
-
   if (r)
     memset((char *)r, 5, PGSIZE); // fill with junk
   return (void *)r;

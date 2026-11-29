@@ -133,6 +133,27 @@ sys_memory_pages(void)
   return 0;
 }
 
+static int
+user_range(struct proc *p, uint64 addr, int len)
+{
+  if (len < 0)
+    return 0;
+  if (len == 0)
+    return 1;
+  return !(addr >= p->sz || (uint64)len > p->sz - addr);
+}
+
+// Walk for PTE and check if it was lazy allocated.
+// Return
+static int
+is_lazy_page(struct proc *p, uint64 va, pte_t *pte)
+{
+  printk("is_lazy_page(): va = %p, pte = %p\n", (uint64 *)va, pte);
+  if (va >= p->sz || va >= MAXVA || pte == 0)
+    return 0;
+  return ((*pte) & PTE_V) == 0;
+}
+
 uint64
 sys_page_flags_down(void)
 {
@@ -144,19 +165,37 @@ sys_page_flags_down(void)
   argint(2, &bitmask);
 
   // Invalid bitmask
-  if (bitmask != PTE_FLAGS(bitmask))
+  if (bitmask != PTE_FLAGS(bitmask)) {
+    printk("Invalid bitmask in sys_page_flags_down()\n");
     return -1;
+  }
 
   struct proc *cur_proc = myproc();
-  for (uint64 offset = 0; len > offset; offset += PGSIZE) {
-    uint64 page_start_addr = PGROUNDDOWN(buf + offset);
-    pte_t *pte = walk(cur_proc->pagetable, page_start_addr, 0);
-    // Memory may not be mapped
+  printk("p->sz = %p\n", (uint64 *)cur_proc->sz);
+  if (!user_range(cur_proc, buf, len)) {
+    printk("Invalid user range in sys_page_flags_down()\n");
+    return -1;
+  }
+
+  uint64 buf_page_start = PGROUNDDOWN(buf);
+  uint64 buf_page_end = PGROUNDDOWN(buf + len - 1);
+  printk("buf_page_start = %p, buf_page_end = %p\n", (uint64 *)buf_page_start,
+         (uint64 *)buf_page_end);
+  for (uint64 va = buf_page_start; va <= buf_page_end; va += PGSIZE) {
+    pte_t *pte = walk(cur_proc->pagetable, va, 0);
+    ;
+    // Memory may be lazily allocated but not mapped.
+    if (is_lazy_page(cur_proc, va, pte))
+      continue;
+    // Memory is out of virtual address space
     if (pte == 0) {
+      printk(
+        "Memory is out of virtual address space in sys_page_flags_down()\n");
       return -1;
     }
     *pte &= ~bitmask;
   }
+  // Flush TLB
   sfence_vma();
   return 0;
 }
@@ -172,15 +211,32 @@ sys_page_check_flags(void)
   argint(2, &bitmask);
 
   // Invalid bitmask
-  if (bitmask != PTE_FLAGS(bitmask))
+  if (bitmask != PTE_FLAGS(bitmask)) {
+    printk("Invalid bitmask in sys_page_check_flags()\n");
     return -1;
+  }
 
   struct proc *cur_proc = myproc();
-  for (uint64 offset = 0; len > offset; offset += PGSIZE) {
-    uint64 page_start_addr = PGROUNDDOWN(buf + offset);
-    pte_t *pte = walk(cur_proc->pagetable, page_start_addr, 0);
-    // Memory may not be mapped
+  printk("p->sz = %lu\n", cur_proc->sz);
+  if (!user_range(cur_proc, buf, len)) {
+    printk("Invalid user range in sys_page_check_flags()\n");
+    return -1;
+  }
+
+  uint64 buf_page_start = PGROUNDDOWN(buf);
+  uint64 buf_page_end = PGROUNDDOWN(buf + len - 1);
+  printk("buf_page_start = %lu, buf_page_end = %lu\n", buf_page_start,
+         buf_page_end);
+  for (uint64 va = buf_page_start; va <= buf_page_end; va += PGSIZE) {
+    pte_t *pte = walk(cur_proc->pagetable, va, 0);
+    ;
+    // Memory may be lazily allocated but not mapped.
+    if (is_lazy_page(cur_proc, va, pte))
+      continue;
+    // Memory is out of virtual address space
     if (pte == 0) {
+      printk(
+        "Memory is out of virtual address space in sys_page_flags_down()\n");
       return -1;
     }
     if (*pte & bitmask)
