@@ -457,7 +457,8 @@ bmap(struct inode *ip, uint bn)
   }
 
   bn -= NINDIRECT;
-  if (bn < NDOUBLEINDIRECT) {
+  uint indirect_block_idx = bn / NINDIRECT;
+  if (bn < NDOUBLEINDIRECT * NINDIRECT) {
     // Load double indirect block, allocating if necessary.
     if ((addr = ip->addrs[DOUBLEINDIRECT_BLOCK_IDX]) == 0) {
       addr = balloc(ip->dev);
@@ -469,7 +470,6 @@ bmap(struct inode *ip, uint bn)
     // Load indirect block, allocating if necessary
     bp = bread(ip->dev, addr);
     a = (uint *)bp->data;
-    uint indirect_block_idx = bn / NINDIRECT;
     if ((addr = a[indirect_block_idx]) == 0) {
       addr = balloc(ip->dev);
       if (addr == 0)
@@ -494,6 +494,8 @@ bmap(struct inode *ip, uint bn)
     brelse(bp);
     return addr;
   }
+
+  printk("bn = %u, indirect_block_idx = %u\n", bn, indirect_block_idx);
   panic("bmap: out of range");
 }
 
@@ -530,11 +532,14 @@ itrunc(struct inode *ip)
     a = (uint *)bp->data;
     for (j = 0; j < NDOUBLEINDIRECT; j++) {
       if (a[j]) {
+        struct buf *cur_block = bread(ip->dev, a[j]);
+        uint *cur_data = (uint *)cur_block->data;
         for (int k = 0; k < NINDIRECT; k++) {
           if (a[k]) {
-            bfree(ip->dev, a[k]);
+            bfree(ip->dev, cur_data[k]);
           }
         }
+        brelse(cur_block);
         bfree(ip->dev, a[j]);
       }
     }
