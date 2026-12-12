@@ -6,10 +6,8 @@
 
 #define CHUNK (BSIZE * 4)
 
-#define MAX_BLOCKS      MAXFILE
-#define MAX_PREV_BLOCKS (NINDIRECT + NDIRECT)
-#define MAX_BYTES       (MAX_BLOCKS * BSIZE)
-#define MAX_PREV_BYTES  (MAX_PREV_BLOCKS * BSIZE)
+#define PREV_MAX_SIZE 274432
+#define CUR_MAX_SIZE  67382272
 
 static char buf[CHUNK];
 
