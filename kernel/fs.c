@@ -451,10 +451,49 @@ bmap(struct inode *ip, uint bn)
         log_write(bp);
       }
     }
+
     brelse(bp);
     return addr;
   }
 
+  bn -= NINDIRECT;
+  if (bn < NDOUBLEINDIRECT) {
+    // Load double indirect block, allocating if necessary.
+    if ((addr = ip->addrs[DOUBLEINDIRECT_BLOCK_IDX]) == 0) {
+      addr = balloc(ip->dev);
+      if (addr == 0)
+        return 0;
+      ip->addrs[DOUBLEINDIRECT_BLOCK_IDX] = addr;
+    }
+
+    // Load indirect block, allocating if necessary
+    bp = bread(ip->dev, addr);
+    a = (uint *)bp->data;
+    uint indirect_block_idx = bn / NINDIRECT;
+    if ((addr = a[indirect_block_idx]) == 0) {
+      addr = balloc(ip->dev);
+      if (addr == 0)
+        return 0;
+      a[indirect_block_idx] = addr;
+      log_write(bp);
+    }
+    brelse(bp);
+
+    // Load block, allocating if necessary
+    bp = bread(ip->dev, addr);
+    a = (uint *)bp->data;
+    bn = bn % NINDIRECT;
+    if ((addr = a[bn]) == 0) {
+      addr = balloc(ip->dev);
+      if (addr == 0)
+        return 0;
+      a[bn] = addr;
+      log_write(bp);
+    }
+
+    brelse(bp);
+    return addr;
+  }
   panic("bmap: out of range");
 }
 
@@ -474,7 +513,7 @@ itrunc(struct inode *ip)
     }
   }
 
-  if (ip->addrs[NDIRECT]) {
+  if (ip->addrs[INDIRECT_BLOCK_IDX]) {
     bp = bread(ip->dev, ip->addrs[NDIRECT]);
     a = (uint *)bp->data;
     for (j = 0; j < NINDIRECT; j++) {
@@ -484,6 +523,24 @@ itrunc(struct inode *ip)
     brelse(bp);
     bfree(ip->dev, ip->addrs[NDIRECT]);
     ip->addrs[NDIRECT] = 0;
+  }
+
+  if (ip->addrs[DOUBLEINDIRECT_BLOCK_IDX]) {
+    bp = bread(ip->dev, ip->addrs[DOUBLEINDIRECT_BLOCK_IDX]);
+    a = (uint *)bp->data;
+    for (j = 0; j < NDOUBLEINDIRECT; j++) {
+      if (a[j]) {
+        for (int k = 0; k < NINDIRECT; k++) {
+          if (a[k]) {
+            bfree(ip->dev, a[k]);
+          }
+        }
+        bfree(ip->dev, a[j]);
+      }
+    }
+    brelse(bp);
+    bfree(ip->dev, ip->addrs[DOUBLEINDIRECT_BLOCK_IDX]);
+    ip->addrs[DOUBLEINDIRECT_BLOCK_IDX] = 0;
   }
 
   ip->size = 0;

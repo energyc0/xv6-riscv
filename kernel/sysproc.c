@@ -149,7 +149,7 @@ static int
 is_lazy_page(struct proc *p, uint64 va, pte_t *pte)
 {
   printk("is_lazy_page(): va = %p, pte = %p\n", (uint64 *)va, pte);
-  if (va >= p->sz || va >= MAXVA || pte == 0)
+  if (va >= p->sz || pte == 0)
     return 0;
   return ((*pte) & PTE_V) == 0;
 }
