@@ -163,6 +163,7 @@ UPROGS=\
 	$U/_ps\
 	$U/_test_mutex\
 	$U/_test_alloc\
+	$U/_test_devices\
 	$U/_print_pages\
 
 fs.img: mkfs/mkfs README $(UPROGS)
