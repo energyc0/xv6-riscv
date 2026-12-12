@@ -164,6 +164,7 @@ UPROGS=\
 	$U/_test_mutex\
 	$U/_test_alloc\
 	$U/_print_pages\
+	$U/_bigfile\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
