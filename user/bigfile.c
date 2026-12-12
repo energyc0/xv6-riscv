@@ -118,11 +118,44 @@ check_file(const char *name, int size, int seed)
   return 0;
 }
 
+int
+corrupt_file(const char *name, int offset)
+{
+  char b;
+
+  int fd = open(name, O_RDONLY);
+  if (fd < 0) {
+    printf("Error: can't open %s\n", name);
+    return -1;
+  }
+  if (skip(fd, offset) < 0 || read(fd, &b, 1) != 1) {
+    printf("Error: offset %d is beyond the end of file\n", offset);
+    close(fd);
+    return -1;
+  }
+  close(fd);
+
+  fd = open(name, O_RDWR);
+  if (fd < 0) {
+    printf("Error: can't open %s\n", name);
+    return -1;
+  }
+  skip(fd, offset);
+  b = b ^ 0xFF;
+  if (write(fd, &b, 1) != 1) {
+    printf("write: error while corrupting file\n");
+    close(fd);
+    return -1;
+  }
+  close(fd);
+  return 0;
+}
+
 static void
 print_usage(const char *progname)
 {
   printf(
-    "Usage: %s [filename] [size - integer] [seed - integer] [mode: (-c)create/(-v)verify]\n",
+    "Usage: %s [filename] [size - integer] [seed - integer] [mode: (-c)create/(-v)verify/(-x)]\n",
     progname);
 }
 
@@ -151,6 +184,12 @@ main(int argc, char **argv)
       return -1;
     }
     printf("Checked successfully.\n");
+  } else if (strcmp(argv[4], "-x") == 0) {
+    if (corrupt_file(filename, size) == -1) {
+      printf("Failed: corrupt_file()\n");
+      return -1;
+    }
+    printf("Corrupted successfully\n");
   } else {
     printf("Invalid mode.\n");
     print_usage(argv[1]);
